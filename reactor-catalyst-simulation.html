@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interactive PFR Simulation</title>
+  <style>
+    :root {
+      --ink: #101922;
+      --muted: #5d6972;
+      --paper: #f6f8fa;
+      --panel: #ffffff;
+      --line: #d8dee4;
+      --gold: #ffc72c;
+      --bullet: #99164d;
+      --co2: #6d91ee;
+      --h2: #ef8d8d;
+      --meoh: #6f8f3b;
+      --h2o: #a766ea;
+      --heat: #c43b35;
+      --cat: #b85c2c;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    main {
+      width: min(1240px, calc(100% - 28px));
+      margin: 0 auto;
+      padding: 24px 0 34px;
+    }
+
+    h1 {
+      display: inline;
+      margin: 0;
+      padding: 0 8px;
+      background: var(--gold);
+      font-size: clamp(36px, 5.8vw, 82px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 12px 0 18px;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(310px, .48fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .notes {
+      padding-top: 22px;
+      font-size: clamp(28px, 3.4vw, 48px);
+      line-height: 1.75;
+    }
+
+    .notes p {
+      position: relative;
+      margin: 0 0 18px 84px;
+    }
+
+    .notes p::before {
+      content: "";
+      position: absolute;
+      left: -54px;
+      top: .55em;
+      width: 21px;
+      height: 21px;
+      border-radius: 50%;
+      background: var(--bullet);
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 14px 32px rgba(16, 25, 34, .08);
+    }
+
+    .sim {
+      padding: 18px;
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .control h2 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      letter-spacing: 0;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 1fr 96px;
+      gap: 12px;
+      align-items: center;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--bullet);
+    }
+
+    .volume-readout {
+      padding: 9px 10px;
+      border: 1px solid #e5bd74;
+      border-radius: 7px;
+      background: #fff3d6;
+      text-align: center;
+      font-weight: 800;
+      color: #4f330d;
+    }
+
+    .mode {
+      display: inline-flex;
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #f1f4f6;
+    }
+
+    .mode button {
+      border: 0;
+      border-radius: 5px;
+      padding: 9px 12px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .mode button.active {
+      background: #ffffff;
+      color: var(--ink);
+      box-shadow: 0 2px 8px rgba(16, 25, 34, .12);
+    }
+
+    .reactor-strip {
+      position: relative;
+      height: 136px;
+      margin: 8px 0 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: linear-gradient(90deg, #edf2f5, #ffffff, #e2ebf0);
+    }
+
+    .pipe {
+      position: absolute;
+      top: 54px;
+      height: 26px;
+      border-top: 3px solid #82919a;
+      border-bottom: 3px solid #82919a;
+      background: #eef3f6;
+    }
+
+    .pipe.in { left: 0; width: 13%; }
+    .pipe.out { right: 0; width: 13%; }
+
+    .reactor {
+      position: absolute;
+      left: 13%;
+      right: 13%;
+      top: 28px;
+      height: 78px;
+      border: 4px solid #263640;
+      border-radius: 42px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 14px 16px, #d58349 0 5px, transparent 6px),
+        radial-gradient(circle at 38px 28px, #a84f25 0 6px, transparent 7px),
+        radial-gradient(circle at 62px 15px, #e1a06b 0 5px, transparent 6px),
+        radial-gradient(circle at 88px 31px, #7f3a1a 0 6px, transparent 7px),
+        linear-gradient(90deg, rgba(184,92,44,.22), rgba(255,255,255,.42), rgba(184,92,44,.18));
+      background-size: 112px 42px, 112px 42px, 112px 42px, 112px 42px, auto;
+    }
+
+    .active-zone {
+      height: 100%;
+      width: 8%;
+      background: linear-gradient(90deg, rgba(109,145,238,.32), rgba(111,143,59,.34));
+      transition: width .2s ease;
+    }
+
+    .heat {
+      position: absolute;
+      left: 18%;
+      right: 18%;
+      bottom: 9px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 7px;
+      color: var(--heat);
+      font-size: 12px;
+      font-weight: 900;
+      text-align: center;
+    }
+
+    .heat span {
+      border: 1px solid rgba(196,59,53,.3);
+      border-radius: 5px;
+      background: #fff4f3;
+      padding: 3px 0;
+    }
+
+    .chart-wrap {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    .chart-title {
+      margin: 0 0 8px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .grid-line {
+      stroke: #e5e8eb;
+      stroke-width: 1;
+    }
+
+    .axis {
+      stroke: #8a959c;
+      stroke-width: 1.4;
+    }
+
+    .series {
+      fill: none;
+      stroke-width: 3;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 15px;
+      justify-content: center;
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .data-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      background: #fbfcfd;
+      min-height: 112px;
+    }
+
+    .card h3 {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0 0 8px;
+      font-size: 15px;
+      letter-spacing: 0;
+    }
+
+    .kg {
+      font-size: 26px;
+      line-height: 1;
+      font-weight: 900;
+    }
+
+    .change {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .summary div {
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #fbfcfd;
+    }
+
+    .summary strong {
+      display: block;
+      font-size: 23px;
+      margin-top: 5px;
+    }
+
+    table {
+      width: 100%;
+      margin-top: 14px;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th,
+    td {
+      border: 1px solid var(--line);
+      padding: 8px 9px;
+      text-align: right;
+    }
+
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+
+    th {
+      background: #c9ebf6;
+    }
+
+    @media (max-width: 980px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .notes {
+        font-size: 26px;
+        line-height: 1.45;
+        padding-top: 0;
+      }
+
+      .notes p {
+        margin-left: 46px;
+      }
+
+      .notes p::before {
+        left: -34px;
+        width: 16px;
+        height: 16px;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .topbar,
+      .data-grid,
+      .summary {
+        grid-template-columns: 1fr;
+      }
+
+      .mode {
+        width: 100%;
+      }
+
+      .mode button {
+        flex: 1;
+      }
+
+      .slider-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Reactor Dynamics</h1>
+    <p class="subtitle">Interactive PFR volume simulation for green methanol synthesis, reported in kg/h.</p>
+
+    <section class="layout">
+      <aside class="notes">
+        <p>CO2 and H2 decrease along reactor</p>
+        <p>Methanol and water increase</p>
+        <p>Fast reaction initially, then slows</p>
+        <p>Reaction rate decreases as reactants are depleted</p>
+      </aside>
+
+      <section class="panel sim">
+        <div class="topbar">
+          <div class="control">
+            <h2>Change Reactor Volume</h2>
+            <div class="slider-row">
+              <input id="volumeSlider" type="range" min="0" max="15" step="0.1" value="1.2" aria-label="Reactor volume">
+              <div class="volume-readout"><span id="volumeValue">1.20</span> m3</div>
+            </div>
+          </div>
+
+          <div class="mode" aria-label="simulation mode">
+            <button id="practicalBtn" class="active" type="button">Practical</button>
+            <button id="hypBtn" type="button">100% scenario</button>
+          </div>
+        </div>
+
+        <div class="reactor-strip" aria-label="PFR visual">
+          <div class="pipe in"></div>
+          <div class="pipe out"></div>
+          <div class="reactor"><div id="activeZone" class="active-zone"></div></div>
+          <div class="heat"><span>Q</span><span>Q</span><span>Q</span><span>Q</span><span>Q</span><span>Q</span></div>
+        </div>
+
+        <div class="chart-wrap">
+          <p class="chart-title">Plug Flow Reactor 301</p>
+          <svg id="chart" viewBox="0 0 820 410" role="img" aria-label="PFR component mass flow chart"></svg>
+          <div class="legend">
+            <span><i class="swatch" style="background: var(--co2);"></i>Carbon dioxide</span>
+            <span><i class="swatch" style="background: var(--h2);"></i>Hydrogen</span>
+            <span><i class="swatch" style="background: var(--meoh);"></i>Methanol</span>
+            <span><i class="swatch" style="background: var(--h2o);"></i>Water</span>
+          </div>
+        </div>
+
+        <div class="data-grid">
+          <div class="card">
+            <h3><i class="swatch" style="background: var(--co2);"></i>Carbon dioxide</h3>
+            <div id="co2Kg" class="kg">--</div>
+            <div id="co2Change" class="change"></div>
+          </div>
+          <div class="card">
+            <h3><i class="swatch" style="background: var(--h2);"></i>Hydrogen</h3>
+            <div id="h2Kg" class="kg">--</div>
+            <div id="h2Change" class="change"></div>
+          </div>
+          <div class="card">
+            <h3><i class="swatch" style="background: var(--meoh);"></i>Methanol</h3>
+            <div id="meohKg" class="kg">--</div>
+            <div id="meohChange" class="change"></div>
+          </div>
+          <div class="card">
+            <h3><i class="swatch" style="background: var(--h2o);"></i>Water</h3>
+            <div id="h2oKg" class="kg">--</div>
+            <div id="h2oChange" class="change"></div>
+          </div>
+        </div>
+
+        <div class="summary">
+          <div>CO2 conversion<strong id="convValue">--</strong></div>
+          <div>Reaction extent<strong id="extentValue">--</strong></div>
+          <div>Catalyst reference<strong>550 kg</strong></div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Feed kg/h</th>
+              <th>At selected volume kg/h</th>
+              <th>Change kg/h</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const feed = {
+      co2: { name: "Carbon dioxide", kg0: 30500, color: "#6d91ee" },
+      h2: { name: "Hydrogen", kg0: 1650, color: "#ef8d8d" },
+      meoh: { name: "Methanol", kg0: 850, color: "#6f8f3b" },
+      h2o: { name: "Water", kg0: 120, color: "#a766ea" }
+    };
+
+    const els = {
+      slider: document.getElementById("volumeSlider"),
+      volume: document.getElementById("volumeValue"),
+      practicalBtn: document.getElementById("practicalBtn"),
+      hypBtn: document.getElementById("hypBtn"),
+      activeZone: document.getElementById("activeZone"),
+      chart: document.getElementById("chart"),
+      tableBody: document.getElementById("tableBody"),
+      conv: document.getElementById("convValue"),
+      extent: document.getElementById("extentValue"),
+      co2Kg: document.getElementById("co2Kg"),
+      h2Kg: document.getElementById("h2Kg"),
+      meohKg: document.getElementById("meohKg"),
+      h2oKg: document.getElementById("h2oKg"),
+      co2Change: document.getElementById("co2Change"),
+      h2Change: document.getElementById("h2Change"),
+      meohChange: document.getElementById("meohChange"),
+      h2oChange: document.getElementById("h2oChange")
+    };
+
+    let mode = "practical";
+
+    function conversion(volume) {
+      if (mode === "hyp") {
+        const k = 1.45;
+        return Math.min(1, (1 - Math.exp(-k * volume)) / (1 - Math.exp(-k * 15)));
+      }
+      const k = 0.293;
+      return Math.min(1, (1 - Math.exp(-k * volume)) / (1 - Math.exp(-k * 15)));
+    }
+
+    function smoothRise(volume, maxVolume, k) {
+      return (1 - Math.exp(-k * volume)) / (1 - Math.exp(-k * maxVolume));
+    }
+
+    function stateAt(volume) {
+      const x = conversion(volume);
+      const productRise = mode === "hyp"
+        ? smoothRise(volume, 15, 2.4)
+        : smoothRise(volume, 15, 2.6);
+      const h2Drop = mode === "hyp"
+        ? smoothRise(volume, 15, 2.4)
+        : smoothRise(volume, 15, 2.6);
+      const meohMax = 7050;
+      const waterMax = 3900;
+      const h2Min = mode === "hyp" ? 330 : 520;
+      return {
+        x,
+        extent: 479.8880068 * x,
+        co2: feed.co2.kg0 * (1 - x),
+        h2: h2Min + (feed.h2.kg0 - h2Min) * (1 - h2Drop),
+        meoh: feed.meoh.kg0 + (meohMax - feed.meoh.kg0) * productRise,
+        h2o: feed.h2o.kg0 + (waterMax - feed.h2o.kg0) * productRise
+      };
+    }
+
+    function fmt(value) {
+      return Math.round(value).toLocaleString("en-US");
+    }
+
+    function fmt1(value) {
+      return value.toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+    }
+
+    function linePath(points, xScale, yScale) {
+      return points.map((point, index) => `${index ? "L" : "M"} ${xScale(point.v).toFixed(2)} ${yScale(point.y).toFixed(2)}`).join(" ");
+    }
+
+    function drawChart(selectedVolume) {
+      const svg = els.chart;
+      const w = 820;
+      const h = 410;
+      const margin = { left: 64, right: 24, top: 18, bottom: 54 };
+      const maxV = Number(els.slider.max);
+      const samples = [];
+      for (let i = 0; i <= 60; i++) {
+        const v = maxV * i / 60;
+        const reactorPosition = selectedVolume * i / 60;
+        const s = stateAt(reactorPosition);
+        samples.push({
+          v,
+          co2: s.co2,
+          h2: s.h2,
+          meoh: s.meoh,
+          h2o: s.h2o
+        });
+      }
+
+      const ymax = Math.ceil(Math.max(...samples.flatMap(p => [p.co2, p.h2, p.meoh, p.h2o])) / 5000) * 5000;
+      const xScale = v => margin.left + (v / maxV) * (w - margin.left - margin.right);
+      const yScale = y => h - margin.bottom - (y / ymax) * (h - margin.top - margin.bottom);
+      let html = "";
+      for (let i = 0; i <= 5; i++) {
+        const yVal = ymax * i / 5;
+        const y = yScale(yVal);
+        html += `<line class="grid-line" x1="${margin.left}" y1="${y}" x2="${w - margin.right}" y2="${y}"></line>`;
+        html += `<text x="${margin.left - 10}" y="${y + 4}" text-anchor="end" font-size="12" fill="#5d6972">${fmt(yVal)}</text>`;
+      }
+      for (let i = 0; i <= 10; i++) {
+        const xVal = maxV * i / 10;
+        const x = xScale(xVal);
+        html += `<line class="grid-line" x1="${x}" y1="${margin.top}" x2="${x}" y2="${h - margin.bottom}"></line>`;
+        html += `<text x="${x}" y="${h - 26}" text-anchor="middle" font-size="12" fill="#5d6972">${xVal.toFixed(maxV > 2 ? 1 : 2)}</text>`;
+      }
+      html += `<line class="axis" x1="${margin.left}" y1="${h - margin.bottom}" x2="${w - margin.right}" y2="${h - margin.bottom}"></line>`;
+      html += `<line class="axis" x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${h - margin.bottom}"></line>`;
+      html += `<text x="${w / 2}" y="${h - 4}" text-anchor="middle" font-size="15" fill="#24313a">Reactor Volume, m3</text>`;
+      html += `<text transform="translate(18 ${h / 2}) rotate(-90)" text-anchor="middle" font-size="15" fill="#24313a">kg/h</text>`;
+
+      const series = [
+        ["co2", "Carbon dioxide", feed.co2.color],
+        ["h2", "Hydrogen", feed.h2.color],
+        ["meoh", "Methanol", feed.meoh.color],
+        ["h2o", "Water", feed.h2o.color]
+      ];
+
+      series.forEach(([key, label, color]) => {
+        const fullPoints = samples.map(p => ({ v: p.v, y: p[key] }));
+        html += `<path class="series" d="${linePath(fullPoints, xScale, yScale)}" stroke="${color}"></path>`;
+      });
+
+      html += `<text x="${w - margin.right}" y="${margin.top + 14}" text-anchor="end" font-size="13" fill="#99164d">Selected reactor volume: ${selectedVolume.toFixed(2)} m3</text>`;
+      svg.innerHTML = html;
+    }
+
+    function updateCards(state) {
+      const feedKg = {
+        co2: feed.co2.kg0,
+        h2: feed.h2.kg0,
+        meoh: feed.meoh.kg0,
+        h2o: feed.h2o.kg0
+      };
+      const values = {
+        co2: state.co2,
+        h2: state.h2,
+        meoh: state.meoh,
+        h2o: state.h2o
+      };
+
+      els.co2Kg.textContent = `${fmt(values.co2)} kg/h`;
+      els.h2Kg.textContent = `${fmt(values.h2)} kg/h`;
+      els.meohKg.textContent = `${fmt(values.meoh)} kg/h`;
+      els.h2oKg.textContent = `${fmt(values.h2o)} kg/h`;
+      els.co2Change.textContent = `${fmt(values.co2 - feedKg.co2)} kg/h from feed`;
+      els.h2Change.textContent = `${fmt(values.h2 - feedKg.h2)} kg/h from feed`;
+      els.meohChange.textContent = `+${fmt(values.meoh - feedKg.meoh)} kg/h from feed`;
+      els.h2oChange.textContent = `+${fmt(values.h2o - feedKg.h2o)} kg/h from feed`;
+
+      const rows = [
+        ["Carbon dioxide", feedKg.co2, values.co2],
+        ["Hydrogen", feedKg.h2, values.h2],
+        ["Methanol", feedKg.meoh, values.meoh],
+        ["Water", feedKg.h2o, values.h2o]
+      ];
+      els.tableBody.innerHTML = rows.map(([name, initial, current]) => {
+        const change = current - initial;
+        const sign = change > 0 ? "+" : "";
+        return `<tr><td>${name}</td><td>${fmt(initial)}</td><td>${fmt(current)}</td><td>${sign}${fmt(change)}</td></tr>`;
+      }).join("");
+    }
+
+    function update() {
+      const volume = Number(els.slider.value);
+      const state = stateAt(volume);
+      els.volume.textContent = volume.toFixed(2);
+      els.conv.textContent = `${(state.x * 100).toFixed(1)}%`;
+      els.extent.textContent = `${fmt1(state.extent)} kmol/h`;
+      els.activeZone.style.width = `${Math.max(4, (volume / Number(els.slider.max)) * 100)}%`;
+      updateCards(state);
+      drawChart(volume);
+    }
+
+    els.slider.addEventListener("input", update);
+    els.practicalBtn.addEventListener("click", () => {
+      mode = "practical";
+      els.slider.max = "15";
+      els.practicalBtn.classList.add("active");
+      els.hypBtn.classList.remove("active");
+      update();
+    });
+    els.hypBtn.addEventListener("click", () => {
+      mode = "hyp";
+      els.slider.max = "15";
+      els.hypBtn.classList.add("active");
+      els.practicalBtn.classList.remove("active");
+      update();
+    });
+
+    update();
+  </script>
+</body>
+</html>
